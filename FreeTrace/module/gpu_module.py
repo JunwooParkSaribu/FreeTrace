@@ -65,7 +65,9 @@ def background(imgs, window_sizes, alpha):
                 continue
             mask_sums_modes[i] = (cp.argmax(it_hist) * bins + (bins / 2))
         if repeat==0:
-            mask_stds = cp.std(cp.take(bg_intensities, post_mask_args), axis=1)
+            # First pass: std over all pixels of each image, as in Localization.background.
+            # (cp.take without axis read the flattened array, i.e. the first image of the batch, for every image.)
+            mask_stds = cp.std(bg_intensities, axis=1)
         else:
             for i in range(nb_imgs):
                 mask_stds[i] = cp.std(cp.take(bg_intensities[i], post_mask_args[i]))
