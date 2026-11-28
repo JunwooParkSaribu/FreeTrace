@@ -475,12 +475,17 @@ def image_regression(imgs, bgs, window_size, p0, decomp_n, amp=0, repeat=5):
     coefs = regression.guo_algorithm(imgs, bgs, p0=p0, xgrid=x_grid, ygrid=y_grid, 
                                      window_size=window_size, repeat=repeat, decomp_n=decomp_n)
     variables, err_indices = regression.unpack_coefs(coefs, window_size)
+    variables = np.array(variables).T
 
     if len(err_indices) > 0:
-        coefs = regression.guo_algorithm(imgs, bgs, p0=p0, xgrid=x_grid, ygrid=y_grid,
+        # Refit only the spots whose fit failed, with one more iteration. Refitting every spot of the batch
+        # made the position of a spot depend on the other spots of its batch, hence on the batch size.
+        refit_indices = np.array(err_indices, dtype=int)
+        coefs = regression.guo_algorithm(imgs[refit_indices], bgs[refit_indices], p0=p0, xgrid=x_grid, ygrid=y_grid,
                                          window_size=window_size, repeat=repeat+1, decomp_n=decomp_n)
-        variables, err_indices = regression.unpack_coefs(coefs, window_size)
-    variables = np.array(variables).T
+        refit_variables, refit_err_indices = regression.unpack_coefs(coefs, window_size)
+        variables[refit_indices] = np.array(refit_variables).T
+        err_indices = [int(refit_indices[err_i]) for err_i in refit_err_indices]
     cov_mat = np.array([variables[:, 0], variables[:, 4] * np.sqrt(variables[:, 0]) * np.sqrt(variables[:, 2]),
                         variables[:, 4] * np.sqrt(variables[:, 0] * np.sqrt(variables[:, 2])), variables[:, 2]]
                        ).T.reshape(variables.shape[0], 2, 2)
