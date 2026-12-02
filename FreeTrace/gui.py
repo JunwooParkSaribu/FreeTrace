@@ -9500,6 +9500,7 @@ overlay on panels 1 and 2, not here.</p>
         image_files = {
             "Trajectory Map": "_traces.png",
             "Localisation Density": "_loc_2d_density.png",
+            "H-K Distribution": "_diffusion_distribution.png",
         }
 
         found = False
