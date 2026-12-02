@@ -1,6 +1,6 @@
 # Modified by Claude (claude-opus-4-6, Anthropic AI) — added package init, model download on first import
 """FreeTrace — single-molecule tracking with fBm inference."""
-__version__ = "1.6.3.0"  # Modified by Claude (claude-opus-4-7, Anthropic AI) - 2026-04-28
+__version__ = "1.6.4.0"
 
 from FreeTrace.model_downloader import ensure_models as _ensure_models
 _ensure_models()

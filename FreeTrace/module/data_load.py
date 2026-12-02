@@ -172,7 +172,8 @@ def read_localization(input_file:str|tuple, video=None):
     try:
         for idx, row in df.iterrows():
             frame = int(row['frame'])
-            pos = [row['x']/pixel_microns, row['y']/pixel_microns] if 'z' not in df else [row['x']/pixel_microns, row['y']/pixel_microns, row['z']/pixel_microns]
+            # x, y, z: a file without a z column (a two-dimensional localization) is read with z = 0
+            pos = [row['x']/pixel_microns, row['y']/pixel_microns, row['z']/pixel_microns if 'z' in df else 0.0]
             if frame not in locals:
                 locals[frame] = []
                 locals_info[frame] = []
@@ -200,6 +201,13 @@ def read_localization(input_file:str|tuple, video=None):
     
     except Exception as e:
         sys.exit(f'Err msg: {e}')
+
+
+def read_localization_columns(input_file:str):
+    # Names (lower case) of the columns of a localization file after frame, x, y, z, in the order of the file:
+    # the order in which read_localization returns the values of these columns for every spot.
+    keys = [key.lower() for key in pd.read_csv(input_file, nrows=0).keys()]
+    return [key for key in keys if key not in ('frame', 'x', 'y', 'z')]
 
 
 def read_multiple_locs(input_files: list[str]):

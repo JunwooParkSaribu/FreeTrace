@@ -5,7 +5,7 @@ import numpy as np
 import re
 from roifile import ImagejRoi
 from FreeTrace.module.data_save import write_trajectory, rewrite_localization
-from FreeTrace.module.data_load import read_trajectory, read_localization
+from FreeTrace.module.data_load import read_trajectory, read_localization, read_localization_columns
 from FreeTrace.module.image_module import make_whole_img, make_loc_depth_image
 
 
@@ -179,6 +179,8 @@ def crop_trace_roi_and_frame(trace_file:str, roi_file:str|None, start_frame:0, e
         filtered_loc_list = {}
         filtered_loc_infos = {}
         localisations, loc_infos = read_localization(trace_file)
+        # names of the columns after frame, x, y, z, in the order of the file: the cropped file keeps them
+        loc_columns = read_localization_columns(trace_file)
         nb_locs_before_filtering = 0
         nb_locs_after_filtering = 0
 
@@ -205,7 +207,7 @@ def crop_trace_roi_and_frame(trace_file:str, roi_file:str|None, start_frame:0, e
         print(f'cropping info: ROI[{roi_file}],  Frame:[{start_frame}, {end_frame}]')
         print(f'Number of localisations before filtering:{nb_locs_before_filtering}, after filtering:{nb_locs_after_filtering}')
         cropped_file_name = f"{'.'.join(trace_file.split('loc.csv')[:-1])}cropped_{start_frame}_{end_frame}_loc.csv"
-        rewrite_localization(cropped_file_name, filtered_loc_list, filtered_loc_infos)
+        rewrite_localization(cropped_file_name, filtered_loc_list, filtered_loc_infos, columns=loc_columns)
         print(f'{cropped_file_name} is successfully generated.')
 
         if crop_comparison:

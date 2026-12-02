@@ -16,7 +16,7 @@ OUTPUT_DIR = 'outputs'
 """
 Basic parameters.
 """
-WINDOW_SIZE = 7  # Size of sliding window for particle localisation. 
+PSF_SIGMA = 1.0  # Width of the PSF: standard deviation (1 sigma) of a spot in pixels. The sliding window is set from it.
 THRESHOLD = 1.0  # Detection threshold of particle localisation.
 CUTOFF = 3  # Minimum length (frame) of trajectory output.
 
@@ -46,7 +46,7 @@ if __name__ == "__main__":
         track = False
 
         loc = Localization.run_process(input_video_path=video_name, output_path=OUTPUT_DIR,
-                                       window_size=WINDOW_SIZE,
+                                       psf_sigma=PSF_SIGMA,
                                        threshold=THRESHOLD,
                                        gpu_on=GPU_FOR_LOCALIZATION,
                                        save_video=SAVE_LOCALIZATION_VIDEO,

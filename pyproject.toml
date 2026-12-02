@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "FreeTrace"
-version = "1.6.3.0"  # Modified by Claude (claude-opus-4-7, Anthropic AI) - 2026-04-28
+version = "1.6.4.0"
 requires-python = ">=3.10"
 authors = [
   {name = "Junwoo PARK", email = "junwoo.park@sorbonne-universite.fr"},
@@ -30,6 +30,7 @@ dependencies = [
     "seaborn",
     "tables",
     "scikit-learn",
+    "threadpoolctl>=3.0",
     "scikit-image",
     "scipy",
     "opencv-python",
@@ -40,6 +41,7 @@ dependencies = [
     "roifile",
     "pillow",
     "tqdm",
+    "psutil",
     "setuptools",
     "Cython",
     # TensorFlow — platform-specific

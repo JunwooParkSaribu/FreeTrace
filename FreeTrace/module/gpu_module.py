@@ -35,6 +35,22 @@ def likelihood(crop_imgs, gauss_grid, bg_squared_sums, bg_means, window_size1, w
     return L
 
 
+def window_values(crop_imgs, gauss_grid):
+    # As noise_map.window_values(), on the graphics card: for every sliding window, the height of the Gaussian PSF
+    # that best matches it (it may be negative) and the centre pixel minus the mean of the window.
+    nb_imgs = crop_imgs.shape[0]
+    if nb_imgs < CP_NP_CRITERIA:
+        crop_imgs = cp.asarray(crop_imgs)
+    pixels = crop_imgs.shape[2]
+    g_bar = (np.asarray(gauss_grid, dtype=np.float32) - np.float32(np.mean(gauss_grid))).reshape(pixels)
+    g_squared_sum = np.float32(np.sum(g_bar * g_bar))
+    centred = crop_imgs - cp.mean(crop_imgs, axis=2, keepdims=True)
+    i_raw = cp.matmul(centred, cp.asarray(g_bar)) / g_squared_sum
+    centre = centred[:, :, pixels // 2]
+    return (cp.asnumpy(i_raw).astype(np.float32), cp.asnumpy(centre).astype(np.float32),
+            g_bar.reshape(np.asarray(gauss_grid).shape))
+
+
 def background(imgs, window_sizes, alpha):
     imgs = cp.asarray(imgs)
     imgs = imgs / cp.max(imgs, axis= (1,2)).reshape(-1, 1, 1)

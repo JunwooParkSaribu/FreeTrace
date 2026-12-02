@@ -6,6 +6,7 @@ seaborn
 tables
 jupyter
 scikit-learn
+threadpoolctl>=3.0
 scikit-image
 scipy
 opencv-python
@@ -16,6 +17,7 @@ tifffile
 roifile
 pillow
 tqdm
+psutil
 setuptools
 Cython
 cupy-cuda12x

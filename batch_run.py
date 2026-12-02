@@ -18,7 +18,7 @@ OUTPUT_DIR = 'outputs'
 """
 Basic parameters.
 """
-WINDOW_SIZE = 7  # Size of sliding window for particle localisation. 
+PSF_SIGMA = 1.0  # Width of the PSF: standard deviation (1 sigma) of a spot in pixels. The sliding window is set from it.
 THRESHOLD = 1.0  # Detection threshold of particle localisation.
 CUTOFF = 3  # Minimum length (frame) of trajectory output.
 
@@ -49,6 +49,18 @@ if __name__ == "__main__":
         file_list = os.listdir(f'{input_folder}')
         nb_videos_in_batch = len([file for file in file_list if '.tif' in file or '.nd2' in file])
 
+        # Two videos whose names differ only in their ending (cell.tif and cell.nd2, or .tif and .tiff) write the
+        # same result files: the later one replaces the earlier one. Say so before starting.
+        seen_names = {}
+        for file in sorted(file_list):
+            if file.strip().split('.')[-1] in ('tif', 'tiff', 'nd2'):
+                base_name = file.split('.tif')[0].split('.nd2')[0]
+                if base_name in seen_names:
+                    print(f'WARNING: {seen_names[base_name]} and {file} write the same result files: '
+                          f'the results of the second replace those of the first.')
+                else:
+                    seen_names[base_name] = file
+
         print(f'\n*****  Batch processing on {len(file_list)} videos. ({len(file_list)*2} tasks: Localizations + Trackings)  *****')
         PBAR = tqdm(total=nb_videos_in_batch*2, desc="Batch", unit="task", ncols=120, miniters=1)
         for idx in range(len(file_list)):
@@ -59,7 +71,7 @@ if __name__ == "__main__":
                 PBAR.set_postfix(File=file, refresh=True)
                 try:
                     loc = Localization.run_process(input_video_path=f'{input_folder}/{file}', output_path=OUTPUT_DIR,
-                                                   window_size=WINDOW_SIZE,
+                                                   psf_sigma=PSF_SIGMA,
                                                    threshold=THRESHOLD,
                                                    gpu_on=GPU_FOR_LOCALIZATION,
                                                    save_video=SAVE_LOCALIZATION_VIDEO,

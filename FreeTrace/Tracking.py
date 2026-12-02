@@ -11,9 +11,10 @@ from sklearn.mixture import GaussianMixture, BayesianGaussianMixture
 from sklearn.model_selection import GridSearchCV
 from FreeTrace.module import cost_function
 from FreeTrace.module.trajectory_object import TrajectoryObj
-from FreeTrace.module.image_module import read_tif, make_image_seqs, make_whole_img, H_K_distribution
-from FreeTrace.module.data_save import write_trajectory, write_H_and_K
-from FreeTrace.module.data_load import read_localization
+from FreeTrace.module.image_module import read_tif, make_image_seqs, make_whole_img, H_K_distribution, UnreadableVideo
+from FreeTrace.module.data_save import write_trajectory, write_H_and_K, video_base_name
+from FreeTrace.module.data_load import read_localization, read_localization_columns
+from FreeTrace.module import memory
 from FreeTrace.module.auxiliary import initialization
 
 
@@ -1232,9 +1233,22 @@ def trajectory_inference(localization: dict, time_steps: np.ndarray, distributio
     return trajectory_list, trajectory_alpha_k
 
 
+LAST_MESSAGE = ''   # why the last run_process() did not finish ('' when it did, or when no reason is known)
+
+
 def run(input_video_path:str, output_path:str, graph_depth=2, cutoff=2, jump_threshold=None, gpu_on=True,
         save_video=False, verbose=False, batch=False, realtime_visualization=False,
-        post_processing=False, HK_output=True, read_loc_file=(None, 1.0), return_state=0):
+        post_processing=False, HK_output=True, read_loc_file=(None, 1.0), return_state=0, return_message=None):
+
+    def fail(text):
+        # A run that cannot start: the reason is shown, and handed to run_process() when it started this run.
+        memory.warn(text)
+        if return_message is not None:
+            try:
+                return_message.value = text.encode('utf-8', 'replace')[:len(return_message) - 1]
+            except Exception:
+                pass
+        return False
     
     global IMAGES
     global VERBOSE
@@ -1283,18 +1297,33 @@ def run(input_video_path:str, output_path:str, graph_depth=2, cutoff=2, jump_thr
     NB_TO_OPTIMUM = int(2**TIME_FORECAST)
     POST_PROCESSING = post_processing
 
-    output_xml = f'{output_path}/{input_video_path.split("/")[-1].split(".tif")[0]}_traces.xml'
-    output_trj = f'{output_path}/{input_video_path.split("/")[-1].split(".tif")[0]}_traces.csv'
-    output_hk = f'{output_path}/{input_video_path.split("/")[-1].split(".tif")[0]}_diffusion.csv'
-    output_hk_distribution = f'{output_path}/{input_video_path.split("/")[-1].split(".tif")[0]}_diffusion_distribution.png'
-    output_trxyt = f'{output_path}/{input_video_path.split("/")[-1].split(".tif")[0]}_traces.trxyt'
-    output_imgstack = f'{output_path}/{input_video_path.split("/")[-1].split(".tif")[0]}_traces.tiff'
-    output_img = f'{output_path}/{input_video_path.split("/")[-1].split(".tif")[0]}_traces.png'
+    output_xml = f'{output_path}/{video_base_name(input_video_path)}_traces.xml'
+    output_trj = f'{output_path}/{video_base_name(input_video_path)}_traces.csv'
+    output_hk = f'{output_path}/{video_base_name(input_video_path)}_diffusion.csv'
+    output_hk_distribution = f'{output_path}/{video_base_name(input_video_path)}_diffusion_distribution.png'
+    output_trxyt = f'{output_path}/{video_base_name(input_video_path)}_traces.trxyt'
+    output_imgstack = f'{output_path}/{video_base_name(input_video_path)}_traces.tiff'
+    output_img = f'{output_path}/{video_base_name(input_video_path)}_traces.png'
 
 
     final_trajectories = []
-    images = read_tif(input_video_path)
+    # The tracking reads the whole video too (for the image of the trajectories): stop with the reason when it
+    # cannot fit in the RAM.
+    video = memory.video_shape(input_video_path)
+    free_ram = memory.available_ram()
+    too_large = memory.cannot_read(video, free_ram, ' for the tracking')
+    if not memory.video_fits(video, free_ram):
+        return fail(too_large)
+    try:
+        images, lowest_raw_value, _ = read_tif(input_video_path, return_params=True)
+    except MemoryError:
+        return fail(too_large)
+    except UnreadableVideo as error:
+        return fail(str(error))
     IMAGES = images
+    # A video that holds negative values is an interferometric video (the same rule as in the localization): its
+    # traces file gets one more column, the intensity of every point. The tracking itself is the same.
+    interferometric = bool(lowest_raw_value < 0)
     if images.shape[0] <= 1:
         sys.exit('Image squence length error: Cannot track on a single image.')
 
@@ -1303,8 +1332,15 @@ def run(input_video_path:str, output_path:str, graph_depth=2, cutoff=2, jump_thr
         assert type(read_loc_file[0]) is str
         assert os.path.exists(read_loc_file[0])
         loc, loc_infos = read_localization(read_loc_file, images)
+        loc_file = read_loc_file[0]
     else:
-        loc, loc_infos = read_localization(f'{output_path}/{input_video_path.split("/")[-1].split(".tif")[0]}_loc.csv', images)
+        loc_file = f'{output_path}/{video_base_name(input_video_path)}_loc.csv'
+        earlier_name = f'{output_path}/{input_video_path.split("/")[-1].split(".tif")[0]}_loc.csv'
+        if not os.path.exists(loc_file) and os.path.exists(earlier_name):
+            # a localization file of an ND2 video made by a version before 1.6.4, which kept '.nd2' in the name
+            memory.warn(f'{loc_file} was not found: the localization file of an earlier version, {earlier_name}, is read.')
+            loc_file = earlier_name
+        loc, loc_infos = read_localization(loc_file, images)
 
 
     if TF:
@@ -1337,7 +1373,26 @@ def run(input_video_path:str, output_path:str, graph_depth=2, cutoff=2, jump_thr
             PBAR.close()
         sys.exit(0)
 
-    write_trajectory(output_trj, final_trajectories)
+    intensity_of = None
+    if interferometric:
+        # the intensity (fitted peak, A + B; negative for a dark spot) of every localization, from the localization file
+        intensity_of = {}
+        loc_columns = read_localization_columns(loc_file)
+        # Only a localization file of version 1.6.4 or later is used: it has the column 'amp', and its 'intensity'
+        # is the fitted peak in the units of the video. The 'intensity' of earlier versions is another quantity.
+        if 'intensity' in loc_columns and 'amp' in loc_columns:
+            column = loc_columns.index('intensity')
+            for frame in loc_infos:
+                for index, values in enumerate(loc_infos[frame]):
+                    if len(values) > column:
+                        intensity_of[(int(frame), index)] = values[column]
+                        if len(loc[frame][index]) >= 2:
+                            # the same number, found by frame and position (x, y as the tracking holds them)
+                            intensity_of[(int(frame), float(loc[frame][index][0]), float(loc[frame][index][1]))] = values[column]
+        else:
+            memory.warn("The localization file has no columns 'intensity' and 'amp' as written since version 1.6.4: "
+                        "the column 'intensity' of the traces file is filled with nan.")
+    write_trajectory(output_trj, final_trajectories, intensity_of=intensity_of)
     make_whole_img(final_trajectories, output_dir=output_img, img_stacks=images)
     if gpu_on and HK_output:
         write_H_and_K(output_hk, trajs_H_K)
@@ -1410,8 +1465,10 @@ def run_process(input_video_path:str, output_path:str, graph_depth=2, cutoff=2, 
         The unit of saved particle coordinates are pixel.
     """
 
-    from multiprocessing import Process, Value
+    from multiprocessing import Process, Value, Array
+    global LAST_MESSAGE
     return_state = Value('b', 0)
+    return_message = Array('c', 1000)
     options = {
         'graph_depth': graph_depth,
         'cutoff': cutoff,
@@ -1421,6 +1478,7 @@ def run_process(input_video_path:str, output_path:str, graph_depth=2, cutoff=2, 
         'verbose': verbose,
         'batch': batch,
         'return_state': return_state,
+        'return_message': return_message,
         'realtime_visualization': realtime_visualization,
         'post_processing': post_processing,
         'read_loc_file': read_loc_file,
@@ -1428,13 +1486,29 @@ def run_process(input_video_path:str, output_path:str, graph_depth=2, cutoff=2, 
     }
     
     p = Process(target=run, args=(input_video_path, output_path),  kwargs=options)
+    exit_code = None
     try:
         p.start()
         p.join()
+        exit_code = p.exitcode
     except KeyboardInterrupt:
         print("Caught KeyboardInterrupt, terminating childs")
         p.terminate()
         p.join()
     finally:
         p.close()
+    # Why the run did not finish, for the caller (the GUI shows it): the reason the run gave itself, or what the way
+    # it ended says (a run that the system stops gives no reason of its own).
+    LAST_MESSAGE = ''
+    if not return_state.value:
+        LAST_MESSAGE = return_message.value.decode('utf-8', 'replace')
+        if not LAST_MESSAGE and exit_code is not None and exit_code != 0:
+            if exit_code == -9:
+                LAST_MESSAGE = ('The tracking was stopped by the system (signal 9). The usual cause is that the memory (RAM) '
+                                'ran out: close other programs, or use a shorter or cropped video.')
+            elif exit_code < 0:
+                LAST_MESSAGE = f'The tracking stopped unexpectedly (signal {-exit_code}): see the messages above.'
+            else:
+                LAST_MESSAGE = f'The tracking stopped with an error (exit code {exit_code}): see the messages above.'
+            memory.warn(LAST_MESSAGE)
     return return_state.value

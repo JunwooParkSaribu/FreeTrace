@@ -17,6 +17,7 @@ from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from multiprocessing import Queue, Process, Value
 from FreeTrace.module.trajectory_object import TrajectoryObj
 from FreeTrace.module.data_load import read_trajectory, read_localization, read_multiple_locs, read_h5
+from FreeTrace.module.data_save import video_base_name
 
 
 class NormalTkExit(Exception):
@@ -169,12 +170,15 @@ class RealTimePlot(tk.Tk):
                 self.past_t_steps.append(t)
 
 
-def read_tif(filepath, return_params=False):  # Modified by Claude (claude-opus-4-7, Anthropic AI) - 2026-04-28
-    normalized_imgs = []
+class UnreadableVideo(Exception):
+    """A video that FreeTrace cannot work on; the text says why, in words for the user."""
+
+
+def read_tif(filepath, return_params=False):
     if ".nd2" in filepath.split('/')[-1]:
         import nd2
         imgs = nd2.imread(filepath)
-        imgs = np.array(imgs)
+        imgs = np.asarray(imgs)
     elif ".tif" in filepath.split('/')[-1]:
         with tifffile.TiffFile(filepath) as tif:
             imgs = tif.asarray()
@@ -204,12 +208,33 @@ def read_tif(filepath, return_params=False):  # Modified by Claude (claude-opus-
     else:
         raise Exception
 
-    for i, img in enumerate(imgs):
-        img = (img - s_min) / (s_max - s_min)
-        normalized_imgs.append(img)
+    if not (np.isfinite(s_min) and np.isfinite(s_max)):
+        # (such a video used to be read as frames without any number in them: nothing was localized, without a word)
+        raise UnreadableVideo('This video holds values that are not numbers (NaN or infinity): FreeTrace cannot localize in it. '
+                              'Replace these values in the video first.')
 
-    normalized_imgs = np.array(normalized_imgs, dtype=np.float32).reshape(-1, y_size, x_size)
-    normalized_imgs /= np.max(normalized_imgs, axis=(1, 2)).reshape(-1, 1, 1)  # normalize local
+    # Each frame is normalised and written straight into the single-precision array that is returned (the same
+    # numbers as before; the whole video is no longer held a second time in double precision while it is read).
+    frames = imgs.reshape(nb_tif, y_size, x_size)
+    normalized_imgs = np.empty((nb_tif, y_size, x_size), dtype=np.float32)
+    if s_max > s_min:
+        if np.issubdtype(frames.dtype, np.signedinteger):
+            # Signed whole numbers: the differences are taken in double precision, where they are exact. (Taken in the
+            # video's own type they can pass the largest number of the type and wrap around: 16-bit values from
+            # -20000 to 20000 span 40000, more than the 32767 that the type holds. The numbers are the same as before
+            # for every video in which this did not happen.)
+            low, span = float(s_min), float(s_max) - float(s_min)
+            for i in range(nb_tif):
+                normalized_imgs[i] = (frames[i].astype(np.float64) - low) / span
+        else:
+            for i in range(nb_tif):
+                normalized_imgs[i] = (frames[i] - s_min) / (s_max - s_min)
+    else:
+        normalized_imgs[:] = frames                # every pixel of the video has the same value: nothing to scale
+    del frames, imgs
+    local_max = np.max(normalized_imgs, axis=(1, 2)).reshape(-1, 1, 1)
+    local_max[~(local_max > 0)] = 1.0              # a frame that lies entirely at the lowest value of the video stays 0
+    normalized_imgs /= local_max  # normalize local
 
     if return_params:
         return normalized_imgs, float(s_min), frame_max_raw
@@ -234,7 +259,7 @@ def compute_background_stats(images, xyz_coords, reg_pdfs, reg_infos, s_min, fra
       images       : normalised image cube returned by read_tif (shape (nb, H, W))
       xyz_coords   : per-frame list of (y, x, z) tuples
       reg_pdfs     : per-frame list of flat pdf arrays (length ws*ws)
-      reg_infos    : per-frame list of (x_var, y_var, rho, amp) tuples
+      reg_infos    : per-frame list of (x_var, y_var, rho, amp, ...) tuples (only the first four are used)
       s_min        : global pixel min in raw units
       frame_max_raw: per-frame max in raw units (length nb_frames)
 
@@ -699,7 +724,7 @@ def remake_visual_trajectories(output_path:str, trajectory_file:str, raw_imgs:st
 def remake_visual_localizations(output_path:str, localization_file:str, raw_imgs:str, start_frame=1, end_frame=10000, upscaling:int=1):
     assert 'loc.csv' in localization_file.split('/')[-1], "input localization file format is wrong, it needs video_loc.csv"
     assert '.tif' in raw_imgs.split('/')[-1], "input image file format is wrong, it needs image.tiff"
-    filename = raw_imgs.strip().split('/')[-1].split('.tif')[0]
+    filename = video_base_name(raw_imgs.strip())
     loc_list, loc_info = read_localization(localization_file)
     img_stacks = read_tif(raw_imgs)
     start_frame = max(1, start_frame)
@@ -1249,6 +1274,12 @@ def cps_visualization(image_save_path, video, cps_result, trace_result):
 
 def make_loc_depth_image(output_dir:str, coords:list, multiplier=4, winsize=7, resolution=2, dim=2):
     assert len(coords) > 0, "no coordinate data or path"
+    # The picture of an earlier run in the same folder must not stay beside the new localization file when no new
+    # picture is drawn (no localization, too little memory): it is taken away first of all.
+    try:
+        os.remove(f'{output_dir}_loc_{dim}d_density.png')
+    except OSError:
+        pass
 
     resolution = int(max(1, min(3, resolution)))  # resolution in [1, 2, 3]
     amp = 1
@@ -1295,8 +1326,10 @@ def make_loc_depth_image(output_dir:str, coords:list, multiplier=4, winsize=7, r
 
     if dim == 2:
         mycmap = plt.get_cmap('hot', lut=None)
-        color_seq = [mycmap(i)[:3] for i in range(mycmap.N)]
-        image = np.zeros((int((y_max - y_min)*amp_ + margin_pixel), int((x_max - x_min)*amp_ + margin_pixel)), dtype=np.float32)
+        image_shape = (int((y_max - y_min)*amp_ + margin_pixel), int((x_max - x_min)*amp_ + margin_pixel))
+        if not _enough_memory_for_density_image(image_shape[0] * image_shape[1], output_dir, dim):
+            return
+        image = np.zeros(image_shape, dtype=np.float32)
         all_coords = np.round(all_coords * amp_)
         template = np.ones((1, (winsize)**2, 2), dtype=np.float32) * quantification(winsize)
         template = (np.exp((-1./2) * np.sum(template @ np.linalg.inv([[cov_std, 0], [0, cov_std]]) * template, axis=2))).reshape([winsize, winsize])
@@ -1307,14 +1340,35 @@ def make_loc_depth_image(output_dir:str, coords:list, multiplier=4, winsize=7, r
             row = min(max(0, coord_row), image.shape[0])
             col = min(max(0, coord_col), image.shape[1])
             image[row - winsize//2: row + winsize//2 + 1, col - winsize//2: col + winsize//2 + 1] += template
-        
+
+        # The picture is made as before (values cut at their 99.5 % quantile, scaled to 0..255, coloured with the
+        # 'hot' map), but a band of rows at a time and with a table of the 256 colours, so that the image exists
+        # once and not in several copies. The three lines inside the loops are the earlier ones, so that the
+        # arithmetic is the same (NumPy 2 does it in double precision, NumPy 1 in single precision).
         img_min, img_max = np.quantile(image, [0.01, 0.995])
-        image = np.minimum(image, np.ones_like(image) * img_max)
-        image = image / np.max(image)
-        image = (image * 255).astype(np.uint8)
-        image = plt.imshow(image, cmap=mycmap, origin='upper')
-        image = image.make_image(renderer=None, unsampled=True)[0][:,:,:3]
-        image = Image.fromarray(image)
+        band = max(1, (1 << 22) // max(1, image.shape[1]))      # rows of about 4 million pixels
+        top = None
+        for first in range(0, image.shape[0], band):
+            part = np.minimum(image[first:first + band], np.ones_like(image[first:first + band]) * img_max)
+            part_top = np.max(part)
+            if top is None or part_top > top:
+                top = part_top
+        levels = np.zeros(image.shape, dtype=np.uint8)          # stays black when the 99.5 % quantile is 0 (too few localizations)
+        if top is not None and top > 0:
+            for first in range(0, image.shape[0], band):
+                part = np.minimum(image[first:first + band], np.ones_like(image[first:first + band]) * img_max)
+                part = part / top
+                levels[first:first + band] = (part * 255).astype(np.uint8)
+            del part
+        del image
+        low, high = int(levels.min()), int(levels.max())
+        table_figure = plt.figure()
+        table = table_figure.add_subplot().imshow(np.arange(256, dtype=np.uint8).reshape(1, 256), cmap=mycmap, origin='upper',
+                                                  vmin=low, vmax=high)
+        table = np.ascontiguousarray(table.make_image(renderer=None, unsampled=True)[0][0, :, :3])
+        plt.close(table_figure)                                 # only this one: the caller's own figures stay open
+        image = Image.fromarray(table[levels])
+        del levels
         image.save(f'{output_dir}_loc_{dim}d_density.png', dpi=(300, 300))
     else:
         z_coords = np.maximum((all_coords[:, 2] - z_min), np.zeros_like(all_coords[:, 2]))
@@ -1344,6 +1398,19 @@ def make_loc_depth_image(output_dir:str, coords:list, multiplier=4, winsize=7, r
         image = (image * 255).astype(np.uint8)
         image = Image.fromarray(image)
         image.save(f'{output_dir}_loc_{dim}d_density.png', dpi=(300, 300))
+
+
+def _enough_memory_for_density_image(image_pixels, output_dir, dim):
+    """False, with a message, when the density image is too large for the memory that is free: the image is then not
+    drawn (the localization itself is already written)."""
+    from FreeTrace.module import memory
+    free = memory.available_ram()
+    need = memory.density_image_need(image_pixels)
+    if free is not None and need > memory.SAFETY * free:
+        memory.warn(f'The density image ({output_dir}_loc_{dim}d_density.png) was not drawn: it needs about '
+                    f'{memory.need_and_free(need / memory.SAFETY, free)} (RAM). The localization itself is complete.')
+        return False
+    return True
 
 
 def quantification(window_size):
