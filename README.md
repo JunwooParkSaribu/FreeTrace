@@ -1,36 +1,24 @@
 
 [![Static Badge](https://img.shields.io/badge/bioRxiv-FreeTrace-red)](https://doi.org/10.64898/2026.01.08.698486)
-![Static Badge](https://img.shields.io/badge/%3E%3D3.10-1?style=flat&label=Python&color=blue)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.13336251.svg)](https://doi.org/10.5281/zenodo.13336251)
 ![GitHub License](https://img.shields.io/github/license/JunwooParkSaribu/FreeTrace)
-[![PyPI](https://img.shields.io/pypi/v/freetrace)](https://pypi.org/project/freetrace/)
 
 ## [FreeTrace](#FreeTraceReadMe)
 
 **Data privacy:** FreeTrace runs entirely on your local machine. No data is transmitted to any external server. Your images, localizations, and trajectories never leave your computer.
 
 > [!TIP]
-> **Standalone installer (GPU):** Download the self-contained FreeTrace installer:
-> - **Windows (NVIDIA GPU recommended):** **[Download FreeTrace for Windows](https://doi.org/10.5281/zenodo.13336251)** (RTX 2000 / 3000 / 4000 / 5000 series, cuDNN 9.20)
+> **Install FreeTrace with the standalone installer** (graphical interface included, nothing else to install):
+> - **Windows 10 / 11 (NVIDIA GPU recommended):** **[Download FreeTrace for Windows](https://doi.org/10.5281/zenodo.13336251)** (RTX 2000–5000 series, cuDNN 9.20)
 > - **Mac (Apple Silicon — Apple Neural Engine):** **[Download FreeTrace for MacOS](https://doi.org/10.5281/zenodo.13336251)**
+> - **GNU/Linux:** no installer yet; build from the [C++ repository](https://github.com/JunwooParkSaribu/FreeTrace_cpp).
 >
-> The Python version on PyPI (`pip install freetrace`) is an earlier one (1.6.1.1). For the current version, use the installers above or this repository (see the tutorial below).
-> **C++ version**: The above installer is the C++ port of [FreeTrace](https://github.com/JunwooParkSaribu/FreeTrace_cpp). It produces identical results and runs **2–7x faster** for tracking. Recommended for integration, automation, and AI-agent workflows. See the [pipeline architecture](https://github.com/JunwooParkSaribu/FreeTrace_cpp?tab=readme-ov-file#about) for details on GPU/CPU dispatch and fBm mode branching.
-
-
-> [!IMPORTANT]
-> Requirements for **Python** </br>
-> - Windows(10/11) / GNU/Linux(Debian/Ubuntu) / MacOS(Sequoia/Tahoe)</br>
-> - Python3.10 &#8593;</br>
-> - GPU & Cuda12 on GNU/Linux with pre-trained [models](https://github.com/JunwooParkSaribu/FreeTrace/blob/main/FreeTrace/models/README.md) (recommended)</br>
+> The installer contains the C++ version of [FreeTrace](https://github.com/JunwooParkSaribu/FreeTrace_cpp), which is the recommended version.
 
 
 > [!NOTE]
-> - PRE-REQUISITE: pre-installation and compilation, check [Tutorial](https://colab.research.google.com/github/JunwooParkSaribu/FreeTrace/blob/main/tutorial.ipynb) in Colab. </br>
-> - [Compatibilities](https://github.com/JunwooParkSaribu/FreeTrace/blob/main/FreeTrace/models/README.md) for Tensorflow to run FreeTrace with source code.</br>
-> - Without GPU, FreeTrace is slow if it infers under fractional Brownian motion.</br>
-> - Current version is stable with python 3.10 / 3.11 / 3.12</br>
-> - The updates from version 1.6 may include Claude-generated code, and any code modified by GPT-like will be explicitly marked with comments. This aims to make precompiled FreeTrace, easy to use with a GUI.  <em><strong>Version 1.5.19</em></strong> is the last version completely maintained purely by the author, without any modification via GPT-like. The result affecting modification will be noticed via <em><strong>Major update</em></strong> tag.</br>
+> - This repository holds the Python source code of FreeTrace. It is kept for reference and reproducibility; to use FreeTrace, install the standalone version above.</br>
+> - Since version 1.6, parts of the code were written with the assistance of Claude. This aims to make precompiled FreeTrace, easy to use with a GUI.  <em><strong>Version 1.5.19</em></strong> is the last version completely maintained purely by the author, without any modification via GPT-like. The result affecting modification will be noticed via <em><strong>Major update</em></strong> tag.</br>
 
 
 <h2>Visualised FreeTrace results</h2>
