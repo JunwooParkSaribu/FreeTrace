@@ -14,10 +14,7 @@
 > - **Windows (NVIDIA GPU recommended):** **[Download FreeTrace for Windows](https://doi.org/10.5281/zenodo.13336251)** (RTX 2000 / 3000 / 4000 / 5000 series, cuDNN 9.20)
 > - **Mac (Apple Silicon — Apple Neural Engine):** **[Download FreeTrace for MacOS](https://doi.org/10.5281/zenodo.13336251)**
 >
-> FreeTrace is also downloadable via PyPI:
-> ```
-> pip install freetrace
-> ```
+> The Python version on PyPI (`pip install freetrace`) is an earlier one (1.6.1.1). For the current version, use the installers above or this repository (see the tutorial below).
 > **C++ version**: The above installer is the C++ port of [FreeTrace](https://github.com/JunwooParkSaribu/FreeTrace_cpp). It produces identical results and runs **2–7x faster** for tracking. Recommended for integration, automation, and AI-agent workflows. See the [pipeline architecture](https://github.com/JunwooParkSaribu/FreeTrace_cpp?tab=readme-ov-file#about) for details on GPU/CPU dispatch and fBm mode branching.
 
 
