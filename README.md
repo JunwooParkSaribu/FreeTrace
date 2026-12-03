@@ -11,8 +11,8 @@
 
 > [!TIP]
 > **Standalone installer (GPU):** Download the self-contained FreeTrace installer:
-> - **Windows (NVIDIA GPU recommended):** **[Download FreeTrace for Windows](https://psilo.sorbonne-universite.fr/public.php/dav/files/yxwmD6TD4CX56kW/?accept=zip)** (RTX 2000 / 3000 / 4000 / 5000 series, cuDNN 9.20) <!-- Modified by Claude (claude-opus-4-7, Anthropic AI) - 2026-05-02 -->
-> - **Mac (Apple Silicon — Apple Neural Engine):** **[Download FreeTrace for MacOS](https://psilo.sorbonne-universite.fr/public.php/dav/files/KHzjnNqSrSqJqWd/?accept=zip)**
+> - **Windows (NVIDIA GPU recommended):** **[Download FreeTrace for Windows](https://doi.org/10.5281/zenodo.13336251)** (RTX 2000 / 3000 / 4000 / 5000 series, cuDNN 9.20)
+> - **Mac (Apple Silicon — Apple Neural Engine):** **[Download FreeTrace for MacOS](https://doi.org/10.5281/zenodo.13336251)**
 >
 > FreeTrace is also downloadable via PyPI:
 > ```
